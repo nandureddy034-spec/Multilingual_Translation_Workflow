@@ -9,31 +9,26 @@ from sarvamai import SarvamAI
 from saaras_stt import transcribe as saaras_transcribe
 from sarvamai.play import save
 
-
-
 # ============================================================
 #                       CONSTANTS
 # ============================================================
+
 
 def get_whisper_model():
 
     print("\nWhisper Model")
     print("1. Small")
     print("2. Medium")
-    
 
-    choice = ask_choice(
-        "\nEnter choice : ",
-        {"1", "2"}
-    )
+    choice = ask_choice("\nEnter choice : ", {"1", "2"})
 
     models = {
         "1": "small",
         "2": "medium",
-
     }
 
     return models[choice]
+
 
 def get_stt_engine():
 
@@ -41,110 +36,43 @@ def get_stt_engine():
     print("1. Whisper")
     print("2. Saaras v4")
 
-    choice = ask_choice(
-        "\nEnter choice : ",
-        {"1", "2"}
-    )
+    choice = ask_choice("\nEnter choice : ", {"1", "2"})
 
     if choice == "1":
         return "whisper"
 
     return "saaras"
 
+
 MASTER_EXCEL = "Master_Transcript.xlsx"
 
-MASTER_HEADERS = [
-    "File Name",
-    "Source Transcript"
-]
+MASTER_HEADERS = ["File Name", "Source Transcript"]
 
-LANGUAGE_HEADERS = [
-    "File Name",
-    "Source Transcript",
-    "Translation"
-]
-
-
-AUDIO_EXTENSIONS = (
-    ".wav",
-    ".mp3",
-    ".flac",
-    ".aac",
-    ".m4a",
-    ".ogg"
-)
+AUDIO_EXTENSIONS = (".wav", ".mp3", ".flac", ".aac", ".m4a", ".ogg")
 
 LANGUAGES = {
-    
-    "0": {
-        "name": "English",
-        "code": "en-IN",
-        "prefix": "en"
-    },
-    "1": {
-        "name": "Hindi",
-        "code": "hi-IN",
-        "prefix": "hi"
-    },
-    "2": {
-        "name": "Telugu",
-        "code": "te-IN",
-        "prefix": "te"
-    },
-    "3": {
-        "name": "Marathi",
-        "code": "mr-IN",
-        "prefix": "mr"
-    },
-    "4": {
-        "name": "Punjabi",
-        "code": "pa-IN",
-        "prefix": "pa"
-    },
-    "5": {
-        "name": "Tamil",
-        "code": "ta-IN",
-        "prefix": "ta"
-    },
-    "6": {
-        "name": "Bengali",
-        "code": "bn-IN",
-        "prefix": "bn"
-    },
-    "7": {
-        "name": "Kannada",
-        "code": "kn-IN",
-        "prefix": "kn"
-    },
-    "8": {
-        "name": "Gujarati",
-        "code": "gu-IN",
-        "prefix": "gu"
-    }
- }
+    "0": {"name": "English", "code": "en-IN", "prefix": "en"},
+    "1": {"name": "Hindi", "code": "hi-IN", "prefix": "hi"},
+    "2": {"name": "Telugu", "code": "te-IN", "prefix": "te"},
+    "3": {"name": "Marathi", "code": "mr-IN", "prefix": "mr"},
+    "4": {"name": "Punjabi", "code": "pa-IN", "prefix": "pa"},
+    "5": {"name": "Tamil", "code": "ta-IN", "prefix": "ta"},
+    "6": {"name": "Bengali", "code": "bn-IN", "prefix": "bn"},
+    "7": {"name": "Kannada", "code": "kn-IN", "prefix": "kn"},
+    "8": {"name": "Gujarati", "code": "gu-IN", "prefix": "gu"},
+}
 
 TRANSLATION_MODES = {
-    "1": {
-        "name": "Formal",
-        "value": "formal"
-    },
-    "2": {
-        "name": "Classic Colloquial",
-        "value": "classic-colloquial"
-    },
-    "3": {
-        "name": "Modern Colloquial",
-        "value": "modern-colloquial"
-    },
-    "4": {
-        "name": "Code Mixed",
-        "value": "code-mixed"
-    }
+    "1": {"name": "Formal", "value": "formal"},
+    "2": {"name": "Classic Colloquial", "value": "classic-colloquial"},
+    "3": {"name": "Modern Colloquial", "value": "modern-colloquial"},
+    "4": {"name": "Code Mixed", "value": "code-mixed"},
 }
 
 # ============================================================
 #                     INPUT HELPERS
 # ============================================================
+
 
 def ask_non_empty(message):
 
@@ -168,8 +96,8 @@ def ask_choice(message, choices):
             return value
 
         print("Invalid choice.")
-        
-        
+
+
 def get_pace():
     while True:
         try:
@@ -188,6 +116,7 @@ def get_pace():
 #                     USER INPUT
 # ============================================================
 
+
 def get_api_key():
 
     return ask_non_empty("\nSarvam API Key : ")
@@ -199,10 +128,7 @@ def get_input_type():
     print("1. Audio")
     print("2. Transcript")
 
-    choice = ask_choice(
-        "\nEnter choice : ",
-        {"1", "2"}
-    )
+    choice = ask_choice("\nEnter choice : ", {"1", "2"})
 
     return "audio" if choice == "1" else "transcript"
 
@@ -211,22 +137,19 @@ def get_project_folder():
 
     while True:
 
-        folder = input(
-            "\nProject Folder : "
-        ).strip().strip('"')
+        folder = input("\nProject Folder : ").strip().strip('"')
 
         if os.path.isdir(folder):
             return os.path.abspath(folder)
 
         print("Folder not found.")
-        
+
+
 def get_transcript_excel():
 
     while True:
 
-        excel = input(
-            "\nTranscript Excel Path : "
-        ).strip().strip('"')
+        excel = input("\nTranscript Excel Path : ").strip().strip('"')
 
         if not os.path.isfile(excel):
             print("File not found.")
@@ -246,12 +169,10 @@ def get_translation_mode():
     for key, value in TRANSLATION_MODES.items():
         print(f"{key}. {value['name']}")
 
-    choice = ask_choice(
-        "\nEnter choice : ",
-        TRANSLATION_MODES.keys()
-    )
+    choice = ask_choice("\nEnter choice : ", TRANSLATION_MODES.keys())
 
     return TRANSLATION_MODES[choice]["value"]
+
 
 def get_transcript_language():
 
@@ -260,10 +181,7 @@ def get_transcript_language():
     for key, value in LANGUAGES.items():
         print(f"{key}. {value['name']}")
 
-    choice = ask_choice(
-        "\nEnter choice : ",
-        LANGUAGES.keys()
-    )
+    choice = ask_choice("\nEnter choice : ", LANGUAGES.keys())
 
     return LANGUAGES[choice]["code"]
 
@@ -278,9 +196,7 @@ def get_target_languages():
 
     while True:
 
-        raw = input(
-            "\nEnter comma separated values : "
-        ).replace(" ", "")
+        raw = input("\nEnter comma separated values : ").replace(" ", "")
 
         ids = raw.split(",")
 
@@ -293,6 +209,7 @@ def get_target_languages():
 
         print("Invalid selection.")
 
+
 def get_audio_format():
 
     print("\nOutput Audio Format")
@@ -301,18 +218,12 @@ def get_audio_format():
     print("2. MP3")
     print("3. WAV")
 
-    choice = ask_choice(
-        "\nEnter choice : ",
-        {"1", "2", "3"}
-    )
+    choice = ask_choice("\nEnter choice : ", {"1", "2", "3"})
 
-    formats = {
-        "1": "ogg",
-        "2": "mp3",
-        "3": "wav"
-    }
+    formats = {"1": "ogg", "2": "mp3", "3": "wav"}
 
     return formats[choice]
+
 
 def configure_languages(language_ids, transcript_excel=None, input_type="audio"):
 
@@ -324,10 +235,7 @@ def configure_languages(language_ids, transcript_excel=None, input_type="audio")
 
         print(f"\n========== {lang['name']} ==========")
 
-        mode = ask_choice(
-            "Mode (T / A / TA) : ",
-            {"T", "A", "TA"}
-        ).upper()
+        mode = ask_choice("Mode (T / A / TA) : ", {"T", "A", "TA"}).upper()
 
         if input_type == "transcript":
 
@@ -336,35 +244,37 @@ def configure_languages(language_ids, transcript_excel=None, input_type="audio")
             source_headers = validate_file_name_header(source_ws)
             source_wb.close()
 
-            text_column = select_text_column(source_headers)
+            file_column = select_column(source_headers, "File Name Column")
+
+            text_column = select_column(source_headers, "Input Text Column")
 
         else:
 
+            file_column = "File Name"
             text_column = "Source Transcript"
 
         speaker = None
 
         if mode in ("A", "TA"):
 
-            speaker = ask_non_empty(
-                "Speaker : "
-            )
+            speaker = ask_non_empty("Speaker : ").lower()
             pace = get_pace()
-            
-        else: 
+
+        else:
             pace = 1.0
 
-        jobs.append ({
-
-            "name": lang["name"],
-            "code": lang["code"],
-            "prefix": lang["prefix"],
-            "mode": mode,
-            "speaker": speaker,
-            "pace": pace,
-            "text_column": text_column
-
-        })
+        jobs.append(
+            {
+                "name": lang["name"],
+                "code": lang["code"],
+                "prefix": lang["prefix"],
+                "mode": mode,
+                "file_column": file_column,
+                "text_column": text_column,
+                "speaker": speaker,
+                "pace": pace,
+            }
+        )
 
     return jobs
 
@@ -373,51 +283,38 @@ def configure_languages(language_ids, transcript_excel=None, input_type="audio")
 #                  PROJECT HELPERS
 # ============================================================
 
+
 def master_excel(project):
 
-    return os.path.join(
-        project,
-        MASTER_EXCEL
-    )
+    return os.path.join(project, MASTER_EXCEL)
 
 
 def language_folder(project, job):
 
-    return os.path.join(
-        project,
-        job["name"]
-    )
+    return os.path.join(project, job["name"])
 
 
-def language_excel(project, job):
+def get_working_excel(project, transcript_excel, input_type):
 
-    return os.path.join(
-        language_folder(project, job),
-        f"{job['name']}.xlsx"
-    )
+    if input_type == "audio":
+        return master_excel(project)
+
+    return transcript_excel
 
 
 def audio_folder(project, job):
 
-    return os.path.join(
-        language_folder(project, job),
-        "Audio"
-    )
+    return os.path.join(language_folder(project, job), "Audio")
 
 
 def preview_folder(project, job):
 
-    return os.path.join(
-        audio_folder(project, job),
-        "Preview"
-    )
+    return os.path.join(audio_folder(project, job), "Preview")
 
 
 def project_exists(project):
 
-    return os.path.exists(
-        master_excel(project)
-    )
+    return os.path.exists(master_excel(project))
 
 
 def get_project_mode(project):
@@ -429,10 +326,7 @@ def get_project_mode(project):
     print("1. Resume")
     print("2. Start Fresh")
 
-    choice = ask_choice(
-        "\nEnter choice : ",
-        {"1", "2"}
-    )
+    choice = ask_choice("\nEnter choice : ", {"1", "2"})
 
     if choice == "1":
         return "resume"
@@ -442,10 +336,7 @@ def get_project_mode(project):
 
     for lang in LANGUAGES.values():
 
-        folder = os.path.join(
-            project,
-            lang["name"]
-        )
+        folder = os.path.join(project, lang["name"])
 
         if os.path.exists(folder):
             shutil.rmtree(folder)
@@ -453,53 +344,39 @@ def get_project_mode(project):
     return "fresh"
 
 
-def create_output_structure(project, jobs):
+def create_output_structure(project, jobs, working_excel):
 
     for job in jobs:
 
         folder = language_folder(project, job)
 
-        os.makedirs(
-            folder,
-            exist_ok=True
-        )
+        os.makedirs(folder, exist_ok=True)
 
         if job["mode"] in ("A", "TA"):
 
-            os.makedirs(
-                audio_folder(project, job),
-                exist_ok=True
-            )
+            os.makedirs(audio_folder(project, job), exist_ok=True)
 
-            os.makedirs(
-                preview_folder(project, job),
-                exist_ok=True
-            )
+            os.makedirs(preview_folder(project, job), exist_ok=True)
 
         job["folder"] = folder
-        job["excel"] = language_excel(project, job)
+        job["excel"] = working_excel
         job["audio_folder"] = audio_folder(project, job)
         job["preview_folder"] = preview_folder(project, job)
+
 
 # ============================================================
 #                     VALIDATION
 # ============================================================
 
+
 def validate_audio_project(project):
 
-    files = [
-
-        f for f in os.listdir(project)
-
-        if f.lower().endswith(AUDIO_EXTENSIONS)
-
-    ]
+    files = [f for f in os.listdir(project) if f.lower().endswith(AUDIO_EXTENSIONS)]
 
     if not files:
 
-        raise Exception(
-            "No audio files found in project folder."
-        )
+        raise Exception("No audio files found in project folder.")
+
 
 def validate_headers(ws, required):
 
@@ -509,9 +386,7 @@ def validate_headers(ws, required):
 
         if item not in headers:
 
-            raise Exception(
-                f"Missing header : {item}"
-            )
+            raise Exception(f"Missing header : {item}")
 
     return headers
 
@@ -522,10 +397,7 @@ def get_worksheet_headers(ws):
 
     for col in range(1, ws.max_column + 1):
 
-        value = ws.cell(
-            row=1,
-            column=col
-        ).value
+        value = ws.cell(row=1, column=col).value
 
         if value:
             headers[str(value).strip()] = col
@@ -539,44 +411,27 @@ def validate_file_name_header(ws):
 
     if "File Name" not in headers:
 
-        raise Exception(
-            "Missing header : File Name"
-        )
+        raise Exception("Missing header : File Name")
 
     return headers
 
 
-def select_text_column(headers):
+def select_column(headers, title):
 
-    options = {
+    options = list(headers.keys())
 
-        name: column
-
-        for name, column in headers.items()
-
-        if name != "File Name"
-
-    }
-
-    if not options:
-
-        raise Exception(
-            "No text columns found besides File Name."
-        )
+    if title == "Input Text Column":
+        options = [x for x in options if x != "File Name"]
 
     indexed = {}
 
-    print("\nText Columns")
+    print(f"\n{title}\n")
 
-    for index, name in enumerate(sorted(options.keys()), 1):
-
+    for index, name in enumerate(options, 1):
         print(f"{index}. {name}")
         indexed[str(index)] = name
 
-    choice = ask_choice(
-        "\nSelect text column : ",
-        indexed.keys()
-    )
+    choice = ask_choice("\nEnter choice : ", indexed.keys())
 
     return indexed[choice]
 
@@ -586,22 +441,19 @@ def get_tts_column_name(job):
     if job["mode"] == "A":
         return job["text_column"]
 
-    return "Translation"
+    return job["name"]
 
 
 # ============================================================
 #                 WHISPER / SARVAM
 # ============================================================
 
+
 def load_whisper(model_name):
 
     print(f"\nLoading Whisper ({model_name})...")
 
-    model = WhisperModel(
-        model_name,
-        device="cpu",
-        compute_type="int8"
-    )
+    model = WhisperModel(model_name, device="cpu", compute_type="int8")
 
     print("Whisper Ready.")
 
@@ -610,11 +462,9 @@ def load_whisper(model_name):
 
 def create_sarvam_client(api_key):
 
-    return SarvamAI(
-        api_subscription_key=api_key
-    )
+    return SarvamAI(api_subscription_key=api_key)
 
-    
+
 def convert_audio(input_file, output_format):
 
     if output_format == "wav":
@@ -623,16 +473,10 @@ def convert_audio(input_file, output_format):
     output_file = os.path.splitext(input_file)[0] + f".{output_format}"
 
     subprocess.run(
-        [
-            "ffmpeg",
-            "-y",
-            "-i",
-            input_file,
-            output_file
-        ],
+        ["ffmpeg", "-y", "-i", input_file, output_file],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
-        check=True
+        check=True,
     )
 
     os.remove(input_file)
@@ -643,6 +487,7 @@ def convert_audio(input_file, output_format):
 # ============================================================
 #                  MASTER EXCEL
 # ============================================================
+
 
 def create_master_excel(project):
 
@@ -664,9 +509,7 @@ def create_master_excel(project):
 
 def load_master(project):
 
-    wb = load_workbook(
-        master_excel(project)
-    )
+    wb = load_workbook(master_excel(project))
 
     return wb, wb.active
 
@@ -675,54 +518,34 @@ def load_master(project):
 #                  AUDIO DISCOVERY
 # ============================================================
 
+
 def get_audio_files(project):
 
-    return sorted([
-
-        os.path.join(project, file)
-
-        for file in os.listdir(project)
-
-        if file.lower().endswith(
-            AUDIO_EXTENSIONS
-        )
-
-    ])
+    return sorted(
+        [
+            os.path.join(project, file)
+            for file in os.listdir(project)
+            if file.lower().endswith(AUDIO_EXTENSIONS)
+        ]
+    )
 
 
 # ============================================================
 #             AUDIO -> MASTER TRANSCRIPT
 # ============================================================
 
-def transcribe_audio(
-    project,
-    stt_engine,
-    whisper=None,
-    client=None
-):
+
+def transcribe_audio(project, stt_engine, whisper=None, client=None):
 
     wb, ws = load_master(project)
 
-    headers = validate_headers(
-        ws,
-        MASTER_HEADERS
-    )
+    headers = validate_headers(ws, MASTER_HEADERS)
 
     file_col = headers["File Name"]
     text_col = headers["Source Transcript"]
 
     completed = {
-
-        ws.cell(
-            row=row,
-            column=file_col
-        ).value
-
-        for row in range(
-            2,
-            ws.max_row + 1
-        )
-
+        ws.cell(row=row, column=file_col).value for row in range(2, ws.max_row + 1)
     }
 
     audio_files = get_audio_files(project)
@@ -739,33 +562,19 @@ def transcribe_audio(
             skipped += 1
             continue
 
-        
         print(f"[{index}/{total}] {filename}")
 
         if stt_engine == "whisper":
 
-            segments, info = whisper.transcribe(
-                audio,
-                beam_size=5,
-                vad_filter=True
-            )
+            segments, info = whisper.transcribe(audio, beam_size=5, vad_filter=True)
 
-            transcript = " ".join(
-                s.text.strip()
-                for s in segments
-            )
+            transcript = " ".join(s.text.strip() for s in segments)
 
         else:
 
-            transcript = saaras_transcribe(
-                audio,
-                client
-            )
+            transcript = saaras_transcribe(audio, client)
 
-        ws.append([
-            filename,
-            transcript
-        ])
+        ws.append([filename, transcript])
 
         wb.save(master_excel(project))
 
@@ -778,8 +587,9 @@ def transcribe_audio(
 #          TRANSCRIPT -> MASTER TRANSCRIPT
 # ============================================================
 
+
 def import_transcript_excel(project, transcript_excel):
-    
+
     source = load_workbook(transcript_excel)
 
     source_ws = source.active
@@ -788,197 +598,40 @@ def import_transcript_excel(project, transcript_excel):
 
     if "Source Transcript" not in source_headers:
 
-        raise Exception(
-            "Missing header : Source Transcript"
-        )
+        raise Exception("Missing header : Source Transcript")
 
-    master_wb, master_ws = load_master(
-        project
-    )
+    master_wb, master_ws = load_master(project)
 
-    master_headers = validate_headers(
-
-        master_ws,
-
-        MASTER_HEADERS
-
-    )
+    master_headers = validate_headers(master_ws, MASTER_HEADERS)
 
     existing = {
-
-        master_ws.cell(
-
-            row=row,
-
-            column=master_headers[
-                "File Name"
-            ]
-
-        ).value
-
-        for row in range(
-            2,
-            master_ws.max_row + 1
-        )
-
+        master_ws.cell(row=row, column=master_headers["File Name"]).value
+        for row in range(2, master_ws.max_row + 1)
     }
 
-    for row in range(
-        2,
-        source_ws.max_row + 1
-    ):
+    for row in range(2, source_ws.max_row + 1):
 
-        filename = source_ws.cell(
-
-            row=row,
-
-            column=source_headers[
-                "File Name"
-            ]
-
-        ).value
+        filename = source_ws.cell(row=row, column=source_headers["File Name"]).value
 
         transcript = source_ws.cell(
-
-            row=row,
-
-            column=source_headers[
-                "Source Transcript"
-            ]
-
+            row=row, column=source_headers["Source Transcript"]
         ).value
 
         if filename in existing:
             continue
 
-        master_ws.append([
+        master_ws.append([filename, transcript])
 
-            filename,
-
-            transcript
-
-        ])
-
-    master_wb.save(
-        master_excel(project)
-    )
+    master_wb.save(master_excel(project))
 
     source.close()
     master_wb.close()
-
-# ============================================================
-#              LANGUAGE EXCEL CREATION
-# ============================================================
-
-def create_language_excel(job):
-
-    if os.path.exists(job["excel"]):
-        return
-
-    wb = Workbook()
-
-    ws = wb.active
-
-    ws.append([
-        "File Name",
-        "Source Transcript",
-        "Translation"
-    ])
-
-    wb.save(job["excel"])
-    wb.close()
-
-
-def populate_language_excel(transcript_excel, job, input_type="audio"):
-
-    create_language_excel(job)
-    
-    master_wb = load_workbook(transcript_excel)
-    master_ws = master_wb.active
-
-    lang_wb = load_workbook(job["excel"])
-    lang_ws = lang_wb.active
-
-    if input_type == "transcript":
-
-        source_headers = validate_file_name_header(master_ws)
-
-        if job["text_column"] not in source_headers:
-
-            raise Exception(
-                f"Missing header : {job['text_column']}"
-            )
-
-        file_col = source_headers["File Name"]
-        source_text_col = source_headers[job["text_column"]]
-
-    else:
-
-        master_headers = validate_headers(
-            master_ws,
-            MASTER_HEADERS
-        )
-
-        file_col = master_headers["File Name"]
-        source_text_col = master_headers["Source Transcript"]
-
-    lang_headers = validate_headers(
-        lang_ws,
-        LANGUAGE_HEADERS
-    )
-
-    existing = {
-
-        lang_ws.cell(
-            row=row,
-            column=lang_headers["File Name"]
-        ).value
-
-        for row in range(
-            2,
-            lang_ws.max_row + 1
-        )
-
-    }
-
-    changed = False
-
-    for row in range(
-        2,
-        master_ws.max_row + 1
-    ):
-
-        filename = master_ws.cell(
-            row=row,
-            column=file_col
-        ).value
-
-        transcript = master_ws.cell(
-            row=row,
-            column=source_text_col
-        ).value
-
-        if filename in existing:
-            continue
-
-        lang_ws.append([
-            filename,
-            transcript,
-            ""
-        ])
-
-        changed = True
-
-    if changed:
-        lang_wb.save(job["excel"])
-
-    master_wb.close()
-    lang_wb.close()
 
 
 # ============================================================
 #                    TRANSLATION
 # ============================================================
+
 
 def translate_language(client, job):
 
@@ -988,14 +641,24 @@ def translate_language(client, job):
     wb = load_workbook(job["excel"])
     ws = wb.active
 
-    headers = validate_headers(
-        ws,
-        LANGUAGE_HEADERS
-    )
+    headers = validate_file_name_header(ws)
+
+    if job["text_column"] not in headers:
+
+        raise Exception(f"Missing header : {job['text_column']}")
 
     file_col = headers["File Name"]
-    text_col = headers["Source Transcript"]
-    trans_col = headers["Translation"]
+    text_col = headers[job["text_column"]]
+
+    language = job["name"]
+
+    if language not in headers:
+        new_col = ws.max_column + 1
+        ws.cell(row=1, column=new_col).value = language
+        headers[language] = new_col
+        wb.save(job["excel"])
+
+    trans_col = headers[language]
 
     total = ws.max_row - 1
     skipped = 0
@@ -1003,20 +666,11 @@ def translate_language(client, job):
 
     for row in range(2, ws.max_row + 1):
 
-        filename = ws.cell(
-            row=row,
-            column=file_col
-        ).value
+        filename = ws.cell(row=row, column=file_col).value
 
-        source_text = ws.cell(
-            row=row,
-            column=text_col
-        ).value
+        source_text = ws.cell(row=row, column=text_col).value
 
-        translated = ws.cell(
-            row=row,
-            column=trans_col
-        ).value
+        translated = ws.cell(row=row, column=trans_col).value
 
         if translated:
 
@@ -1026,20 +680,13 @@ def translate_language(client, job):
             skipped += 1
             continue
 
-        print(
-            f"[{job['name']}] "
-            f"{completed+1}/{total} : "
-            f"{filename}"
-        )
+        print(f"[{job['name']}] " f"{completed+1}/{total} : " f"{filename}")
 
         try:
 
             if job["transcript_language"] == job["code"]:
 
-                ws.cell(
-                    row=row,
-                    column=trans_col
-                ).value = source_text
+                ws.cell(row=row, column=trans_col).value = source_text
 
                 wb.save(job["excel"])
 
@@ -1051,13 +698,10 @@ def translate_language(client, job):
                 source_language_code=job["transcript_language"],
                 target_language_code=job["code"],
                 model="mayura:v1",
-                mode=job["translation_mode"]
+                mode=job["translation_mode"],
             )
 
-            ws.cell(
-                row=row,
-                column=trans_col
-            ).value = response.translated_text
+            ws.cell(row=row, column=trans_col).value = response.translated_text
 
             wb.save(job["excel"])
 
@@ -1069,16 +713,13 @@ def translate_language(client, job):
 
     wb.close()
 
-    print(
-        f"{job['name']} "
-        f"Completed:{completed} "
-        f"Skipped:{skipped}"
-    )
+    print(f"{job['name']} " f"Completed:{completed} " f"Skipped:{skipped}")
 
 
 # ============================================================
 #                  AUDIO PREVIEW / REVIEW
 # ============================================================
+
 
 def open_preview_folder(path):
 
@@ -1124,13 +765,9 @@ def get_preview_files(job, audio_format):
 
     extension = f".{audio_format}"
 
-    return sorted([
-
-        name for name in os.listdir(folder)
-
-        if name.lower().endswith(extension)
-
-    ])
+    return sorted(
+        [name for name in os.listdir(folder) if name.lower().endswith(extension)]
+    )
 
 
 def find_tts_text_for_preview(job, preview_name):
@@ -1141,35 +778,32 @@ def find_tts_text_for_preview(job, preview_name):
     if not stem.startswith(prefix):
         return None, None
 
-    base = stem[len(prefix):]
+    base = stem[len(prefix) :]
 
     wb = load_workbook(job["excel"])
     ws = wb.active
 
-    headers = validate_headers(
-        ws,
-        LANGUAGE_HEADERS
-    )
+    headers = validate_file_name_header(ws)
+
+    tts_column_name = get_tts_column_name(job)
+
+    if tts_column_name not in headers:
+
+        raise Exception(f"Missing header : {tts_column_name}")
 
     file_col = headers["File Name"]
-    tts_col = headers[get_tts_column_name(job)]
+    tts_col = headers[tts_column_name]
 
     for row in range(2, ws.max_row + 1):
 
-        filename = ws.cell(
-            row=row,
-            column=file_col
-        ).value
+        filename = ws.cell(row=row, column=file_col).value
 
         if not filename:
             continue
 
         if os.path.splitext(str(filename))[0] == base:
 
-            tts_text = ws.cell(
-                row=row,
-                column=tts_col
-            ).value
+            tts_text = ws.cell(row=row, column=tts_col).value
 
             wb.close()
             return base, tts_text
@@ -1180,38 +814,26 @@ def find_tts_text_for_preview(job, preview_name):
 
 def synthesize_preview_audio(client, job, base, tts_text, audio_format):
 
-    temp_output = os.path.join(
-        job["preview_folder"],
-        f"{job['prefix']}_{base}.wav"
-    )
+    temp_output = os.path.join(job["preview_folder"], f"{job['prefix']}_{base}.wav")
 
     audio = client.text_to_speech.convert(
         text=tts_text,
         target_language_code=job["code"],
         model="bulbul:v3",
         speaker=job["speaker"],
-        pace=job["pace"]
+        pace=job["pace"],
     )
 
     save(audio, temp_output)
 
-    return convert_audio(
-        temp_output,
-        audio_format
-    )
+    return convert_audio(temp_output, audio_format)
 
 
 def finalize_preview_file(job, preview_name):
 
-    source = os.path.join(
-        job["preview_folder"],
-        preview_name
-    )
+    source = os.path.join(job["preview_folder"], preview_name)
 
-    destination = os.path.join(
-        job["audio_folder"],
-        preview_name
-    )
+    destination = os.path.join(job["audio_folder"], preview_name)
 
     shutil.move(source, destination)
 
@@ -1233,10 +855,7 @@ def review_generated_audio(client, job, audio_format):
 
         for index, name in enumerate(preview_files, 1):
 
-            path = os.path.join(
-                job["preview_folder"],
-                name
-            )
+            path = os.path.join(job["preview_folder"], name)
 
             print(f"{index}. {name}")
             print(f"   {path}")
@@ -1258,10 +877,7 @@ def review_generated_audio(client, job, audio_format):
             ).strip()
 
             try:
-                regenerate_indices = parse_regenerate_indices(
-                    raw,
-                    len(preview_files)
-                )
+                regenerate_indices = parse_regenerate_indices(raw, len(preview_files))
                 break
             except ValueError as error:
                 print(error)
@@ -1272,15 +888,12 @@ def review_generated_audio(client, job, audio_format):
                 finalize_preview_file(job, name)
                 print(f"Saved : {name}")
 
+            if not os.listdir(job["preview_folder"]):
+                os.rmdir(job["preview_folder"])
+
             return
 
-        regenerate_names = {
-
-            preview_files[index - 1]
-
-            for index in regenerate_indices
-
-        }
+        regenerate_names = {preview_files[index - 1] for index in regenerate_indices}
 
         for name in preview_files:
 
@@ -1292,15 +905,9 @@ def review_generated_audio(client, job, audio_format):
 
         for name in sorted(regenerate_names):
 
-            base, tts_text = find_tts_text_for_preview(
-                job,
-                name
-            )
+            base, tts_text = find_tts_text_for_preview(job, name)
 
-            preview_path = os.path.join(
-                job["preview_folder"],
-                name
-            )
+            preview_path = os.path.join(job["preview_folder"], name)
 
             if os.path.exists(preview_path):
                 os.remove(preview_path)
@@ -1314,13 +921,7 @@ def review_generated_audio(client, job, audio_format):
 
             try:
 
-                synthesize_preview_audio(
-                    client,
-                    job,
-                    base,
-                    tts_text,
-                    audio_format
-                )
+                synthesize_preview_audio(client, job, base, tts_text, audio_format)
 
             except Exception as error:
                 print(error)
@@ -1330,6 +931,7 @@ def review_generated_audio(client, job, audio_format):
 #                       TTS
 # ============================================================
 
+
 def generate_audio(client, job, audio_format):
 
     if job["mode"] == "T":
@@ -1338,13 +940,16 @@ def generate_audio(client, job, audio_format):
     wb = load_workbook(job["excel"])
     ws = wb.active
 
-    headers = validate_headers(
-        ws,
-        LANGUAGE_HEADERS
-    )
+    headers = validate_file_name_header(ws)
+
+    tts_column_name = get_tts_column_name(job)
+
+    if tts_column_name not in headers:
+
+        raise Exception(f"Missing header : {tts_column_name}")
 
     file_col = headers["File Name"]
-    tts_col = headers[get_tts_column_name(job)]
+    tts_col = headers[tts_column_name]
 
     total = ws.max_row - 1
     skipped = 0
@@ -1352,41 +957,26 @@ def generate_audio(client, job, audio_format):
 
     for row in range(2, ws.max_row + 1):
 
-        filename = ws.cell(
-            row=row,
-            column=file_col
-        ).value
+        filename = ws.cell(row=row, column=file_col).value
 
-        tts_text = ws.cell(
-            row=row,
-            column=tts_col
-        ).value
+        tts_text = ws.cell(row=row, column=tts_col).value
 
         if not tts_text:
 
-            print(
-                f"[{job['name']}] "
-                f"Missing text : "
-                f"{filename}"
-            )
+            print(f"[{job['name']}] " f"Missing text : " f"{filename}")
 
             continue
 
         base = os.path.splitext(filename)[0]
 
-        temp_output = os.path.join(
-            job["preview_folder"],
-            f"{job['prefix']}_{base}.wav"
-        )
+        temp_output = os.path.join(job["preview_folder"], f"{job['prefix']}_{base}.wav")
 
         preview_output = os.path.join(
-            job["preview_folder"],
-            f"{job['prefix']}_{base}.{audio_format}"
+            job["preview_folder"], f"{job['prefix']}_{base}.{audio_format}"
         )
 
         final_output = os.path.join(
-            job["audio_folder"],
-            f"{job['prefix']}_{base}.{audio_format}"
+            job["audio_folder"], f"{job['prefix']}_{base}.{audio_format}"
         )
 
         if os.path.exists(final_output):
@@ -1397,11 +987,7 @@ def generate_audio(client, job, audio_format):
             skipped += 1
             continue
 
-        print(
-            f"[{job['name']}] "
-            f"{completed+1}/{total} : "
-            f"{filename}"
-        )
+        print(f"[{job['name']}] " f"{completed+1}/{total} : " f"{filename}")
 
         try:
 
@@ -1410,129 +996,74 @@ def generate_audio(client, job, audio_format):
                 target_language_code=job["code"],
                 model="bulbul:v3",
                 speaker=job["speaker"],
-                pace=job["pace"]
+                pace=job["pace"],
             )
 
             save(audio, temp_output)
 
-            convert_audio(
-                temp_output,
-                audio_format
-            )
+            convert_audio(temp_output, audio_format)
 
             completed += 1
 
         except Exception as e:
             print(e)
-            
-def process_language(api_key, project, transcript_excel, job, audio_format, input_type="audio"):
+
+
+def process_language(api_key, project, job, audio_format):
 
     try:
 
         client = create_sarvam_client(api_key)
 
-        populate_language_excel(
-              transcript_excel,
-                job,
-                input_type
-               )
+        translate_language(client, job)
 
-        translate_language(
-            client,
-            job
-        )
+        generate_audio(client, job, audio_format)
 
-        generate_audio(
-            client,
-            job,
-            audio_format
-        )
+        review_generated_audio(client, job, audio_format)
 
-        review_generated_audio(
-            client,
-            job,
-            audio_format
-        )
-
-        print(
-            f"{job['name']} Finished."
-        )
+        print(f"{job['name']} Finished.")
 
     except Exception as e:
 
-        print(
-            f"{job['name']} Failed : {e}"
-        )
+        print(f"{job['name']} Failed : {e}")
 
 
 # ============================================================
 #                PIPELINE RUNNER
 # ============================================================
 
-def run_pipeline(
 
-    api_key,
-
-    project,
-
-    jobs,
-    
-    transcript_excel,
-    
-    audio_format,
-
-    input_type="audio"
-    
-  ):
+def run_pipeline(api_key, project, jobs, audio_format):
 
     for job in jobs:
 
-        process_language(
-
-            api_key,
-
-            project,
-                
-            transcript_excel,
-
-            job,
-                
-            audio_format,
-
-            input_type
-
-        )
+        process_language(api_key, project, job, audio_format)
 
 
 # ============================================================
 #                        MAIN
 # ============================================================
 
+
 def main():
 
     input_type = get_input_type()
-    
+
     transcript_language = None
 
     transcript_excel = None
 
     if input_type == "audio":
-        stt_engine = None
-    if input_type == "audio":
         stt_engine = get_stt_engine()
         project = get_project_folder()
+        project_mode = get_project_mode(project)
+        create_master_excel(project)
+        validate_audio_project(project)
     else:
+        stt_engine = None
         transcript_excel = get_transcript_excel()
         project = os.path.dirname(transcript_excel)
-
-    project_mode = get_project_mode(project)
-
-    if input_type == "audio":
-      create_master_excel(project)
-
-    if input_type == "audio":
-        validate_audio_project(project)
-        
+        project_mode = get_project_mode(project)
 
     whisper = None
     stt_client = None
@@ -1549,25 +1080,14 @@ def main():
             api_key = get_api_key()
             stt_client = create_sarvam_client(api_key)
 
-    
+        transcribe_audio(project, stt_engine, whisper, stt_client)
 
-            if input_type == "audio":
-
-                transcribe_audio(
-                            project,
-                            stt_engine,
-                            whisper,
-                            stt_client
-                        )
-
-    
-            
     if input_type == "audio":
         transcript_excel = master_excel(project)
 
-    api_key = input(
-        "\nSarvam API Key (Press Enter to skip): "
-    ).strip()
+    transcript_excel = get_working_excel(project, transcript_excel, input_type)
+
+    api_key = input("\nSarvam API Key (Press Enter to skip): ").strip()
 
     if not api_key:
 
@@ -1578,16 +1098,9 @@ def main():
 
     language_ids = get_target_languages()
 
-    jobs = configure_languages(
-        language_ids,
-        transcript_excel,
-        input_type
-    )
-    
-    needs_translation = any(
-    job["mode"] in ("T", "TA")
-    for job in jobs
-)
+    jobs = configure_languages(language_ids, transcript_excel, input_type)
+
+    needs_translation = any(job["mode"] in ("T", "TA") for job in jobs)
 
     if needs_translation:
         transcript_language = get_transcript_language()
@@ -1602,24 +1115,11 @@ def main():
 
     audio_format = get_audio_format()
 
-    create_output_structure(
-        project,
-        jobs
-    )
+    create_output_structure(project, jobs, transcript_excel)
 
-    run_pipeline(
-        api_key,
-        project,
-        jobs,
-        transcript_excel,
-        audio_format,
-        input_type
-    )
+    run_pipeline(api_key, project, jobs, audio_format)
 
-    
     print(" Pipeline Completed Successfully ")
-    
-
 
 
 if __name__ == "__main__":
