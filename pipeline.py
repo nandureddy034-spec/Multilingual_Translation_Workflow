@@ -633,6 +633,106 @@ def import_transcript_excel(project, transcript_excel):
 # ============================================================
 
 
+MAX_TRANSLATE_CHARS = 1000
+
+
+def split_into_chunks(text, max_chars=MAX_TRANSLATE_CHARS):
+    """
+    Splits text into chunks no longer than max_chars, breaking on
+    sentence boundaries ('.', '!', '?') so no sentence gets cut in half.
+    If a single sentence is itself longer than max_chars (rare), it gets
+    split on spaces as a fallback so it still fits.
+    """
+
+    import re
+
+    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
+
+    chunks = []
+    current = ""
+
+    for sentence in sentences:
+
+        if not sentence:
+            continue
+
+        candidate = f"{current} {sentence}".strip() if current else sentence
+
+        if len(candidate) <= max_chars:
+            current = candidate
+            continue
+
+        if current:
+            chunks.append(current)
+            current = ""
+
+        if len(sentence) <= max_chars:
+            current = sentence
+            continue
+
+        words = sentence.split(" ")
+        piece = ""
+
+        for word in words:
+
+            candidate_piece = f"{piece} {word}".strip() if piece else word
+
+            if len(candidate_piece) <= max_chars:
+                piece = candidate_piece
+                continue
+
+            if piece:
+                chunks.append(piece)
+
+            piece = word
+
+        if piece:
+            current = piece
+
+    if current:
+        chunks.append(current)
+
+    return chunks
+
+
+def translate_text(client, text, job):
+    """
+    Translates text of any length by chunking it if needed (splitting on
+    sentence boundaries), then stitching the translated pieces back into
+    one final string. Below the limit, behaves exactly as before (single
+    API call).
+    """
+
+    if len(text) <= MAX_TRANSLATE_CHARS:
+
+        response = client.text.translate(
+            input=text,
+            source_language_code=job["transcript_language"],
+            target_language_code=job["code"],
+            model="mayura:v1",
+            mode=job["translation_mode"],
+        )
+
+        return response.translated_text
+
+    chunks = split_into_chunks(text)
+    translated_chunks = []
+
+    for chunk in chunks:
+
+        response = client.text.translate(
+            input=chunk,
+            source_language_code=job["transcript_language"],
+            target_language_code=job["code"],
+            model="mayura:v1",
+            mode=job["translation_mode"],
+        )
+
+        translated_chunks.append(response.translated_text)
+
+    return " ".join(translated_chunks)
+
+
 def translate_language(client, job):
 
     if job["mode"] == "A":
@@ -693,15 +793,9 @@ def translate_language(client, job):
                 completed += 1
                 continue
 
-            response = client.text.translate(
-                input=source_text,
-                source_language_code=job["transcript_language"],
-                target_language_code=job["code"],
-                model="mayura:v1",
-                mode=job["translation_mode"],
-            )
+            translated_text = translate_text(client, source_text, job)
 
-            ws.cell(row=row, column=trans_col).value = response.translated_text
+            ws.cell(row=row, column=trans_col).value = translated_text
 
             wb.save(job["excel"])
 
