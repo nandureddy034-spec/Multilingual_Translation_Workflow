@@ -1,7 +1,9 @@
 import os
+import re
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from openpyxl import Workbook, load_workbook
 from faster_whisper import WhisperModel
@@ -12,6 +14,30 @@ from sarvamai.play import save
 # ============================================================
 #                       CONSTANTS
 # ============================================================
+
+SENTENCE_SPLIT_REGEX = re.compile(r"(?<=[.!?])\s+")
+ENV_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+
+
+def load_env_value(name):
+    """Read a single value from the local .env file without extra packages."""
+
+    if not os.path.isfile(ENV_FILE):
+        return None
+
+    with open(ENV_FILE, encoding="utf-8") as env_file:
+        for line in env_file:
+            line = line.strip()
+
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+
+            key, value = line.split("=", 1)
+
+            if key.strip() == name:
+                return value.strip().strip('"').strip("'") or None
+
+    return None
 
 
 def get_whisper_model():
@@ -49,6 +75,47 @@ MASTER_EXCEL = "Master_Transcript.xlsx"
 MASTER_HEADERS = ["File Name", "Source Transcript"]
 
 AUDIO_EXTENSIONS = (".wav", ".mp3", ".flac", ".aac", ".m4a", ".ogg")
+
+# Caches the chosen sheet name per file path, so the user is only asked once
+# per file even though the pipeline reopens the same workbook in several
+# places (translate_language, get_tts_text_map_for_preview, generate_audio...).
+_SHEET_CACHE = {}
+
+
+def get_sheet(wb, path):
+    """
+    Returns the worksheet the pipeline should read/write.
+
+    If the workbook has only one sheet, that sheet is used automatically.
+    If it has multiple sheets, the user is shown the sheet names and asked
+    to pick one (only the first time for a given file path — the choice is
+    then cached and reused for later opens of the same file).
+    """
+
+    if path in _SHEET_CACHE:
+        return wb[_SHEET_CACHE[path]]
+
+    sheet_names = wb.sheetnames
+
+    if len(sheet_names) == 1:
+        _SHEET_CACHE[path] = sheet_names[0]
+        return wb[sheet_names[0]]
+
+    print(f"\nMultiple sheets found in {os.path.basename(path)}:")
+
+    for index, name in enumerate(sheet_names, 1):
+        print(f"{index}. {name}")
+
+    choice = ask_choice(
+        "Select sheet : ", {str(i) for i in range(1, len(sheet_names) + 1)}
+    )
+
+    chosen = sheet_names[int(choice) - 1]
+
+    _SHEET_CACHE[path] = chosen
+
+    return wb[chosen]
+
 
 LANGUAGES = {
     "0": {"name": "English", "code": "en-IN", "prefix": "en"},
@@ -118,6 +185,12 @@ def get_pace():
 
 
 def get_api_key():
+
+    api_key = os.environ.get("SARVAM_API_KEY") or load_env_value("SARVAM_API_KEY")
+
+    if api_key:
+        print("\nUsing Sarvam API key from .env.")
+        return api_key
 
     return ask_non_empty("\nSarvam API Key : ")
 
@@ -228,6 +301,13 @@ def get_audio_format():
 def configure_languages(language_ids, transcript_excel=None, input_type="audio"):
 
     jobs = []
+    cached_headers = None
+
+    if input_type == "transcript" and transcript_excel:
+        source_wb = load_workbook(transcript_excel, read_only=True)
+        source_ws = get_sheet(source_wb, transcript_excel)
+        cached_headers = validate_file_name_header(source_ws)
+        source_wb.close()
 
     for language_id in language_ids:
 
@@ -239,14 +319,9 @@ def configure_languages(language_ids, transcript_excel=None, input_type="audio")
 
         if input_type == "transcript":
 
-            source_wb = load_workbook(transcript_excel)
-            source_ws = source_wb.active
-            source_headers = validate_file_name_header(source_ws)
-            source_wb.close()
+            file_column = select_column(cached_headers, "File Name Column")
 
-            file_column = select_column(source_headers, "File Name Column")
-
-            text_column = select_column(source_headers, "Input Text Column")
+            text_column = select_column(cached_headers, "Input Text Column")
 
         else:
 
@@ -453,9 +528,16 @@ def load_whisper(model_name):
 
     print(f"\nLoading Whisper ({model_name})...")
 
-    model = WhisperModel(model_name, device="cpu", compute_type="int8")
+    cpu_cores = os.cpu_count() or 2
+    model = WhisperModel(
+        model_name,
+        device="cpu",
+        compute_type="int8",
+        cpu_threads=cpu_cores,
+        num_workers=1,
+    )
 
-    print("Whisper Ready.")
+    print(f"Whisper Ready (CPU threads={cpu_cores}, int8 quantization).")
 
     return model
 
@@ -479,7 +561,8 @@ def convert_audio(input_file, output_format):
         check=True,
     )
 
-    os.remove(input_file)
+    if os.path.exists(input_file):
+        os.remove(input_file)
 
     return output_file
 
@@ -509,9 +592,11 @@ def create_master_excel(project):
 
 def load_master(project):
 
-    wb = load_workbook(master_excel(project))
+    path = master_excel(project)
 
-    return wb, wb.active
+    wb = load_workbook(path)
+
+    return wb, get_sheet(wb, path)
 
 
 # ============================================================
@@ -542,7 +627,6 @@ def transcribe_audio(project, stt_engine, whisper=None, client=None):
     headers = validate_headers(ws, MASTER_HEADERS)
 
     file_col = headers["File Name"]
-    text_col = headers["Source Transcript"]
 
     completed = {
         ws.cell(row=row, column=file_col).value for row in range(2, ws.max_row + 1)
@@ -553,6 +637,8 @@ def transcribe_audio(project, stt_engine, whisper=None, client=None):
     total = len(audio_files)
 
     skipped = 0
+    processed_count = 0
+    save_interval = 5
 
     for index, audio in enumerate(audio_files, 1):
 
@@ -566,7 +652,12 @@ def transcribe_audio(project, stt_engine, whisper=None, client=None):
 
         if stt_engine == "whisper":
 
-            segments, info = whisper.transcribe(audio, beam_size=5, vad_filter=True)
+            segments, info = whisper.transcribe(
+                audio,
+                beam_size=1,
+                best_of=1,
+                vad_filter=True,
+            )
 
             transcript = " ".join(s.text.strip() for s in segments)
 
@@ -575,12 +666,17 @@ def transcribe_audio(project, stt_engine, whisper=None, client=None):
             transcript = saaras_transcribe(audio, client)
 
         ws.append([filename, transcript])
+        processed_count += 1
 
+        if processed_count % save_interval == 0:
+            wb.save(master_excel(project))
+
+    if processed_count > 0:
         wb.save(master_excel(project))
 
     wb.close()
 
-    print(f"Skipped : {skipped}")
+    print(f"Transcription finished. Processed: {processed_count}, Skipped: {skipped}")
 
 
 # ============================================================
@@ -590,14 +686,15 @@ def transcribe_audio(project, stt_engine, whisper=None, client=None):
 
 def import_transcript_excel(project, transcript_excel):
 
-    source = load_workbook(transcript_excel)
+    source = load_workbook(transcript_excel, read_only=True)
 
-    source_ws = source.active
+    source_ws = get_sheet(source, transcript_excel)
 
     source_headers = validate_file_name_header(source_ws)
 
     if "Source Transcript" not in source_headers:
 
+        source.close()
         raise Exception("Missing header : Source Transcript")
 
     master_wb, master_ws = load_master(project)
@@ -609,18 +706,20 @@ def import_transcript_excel(project, transcript_excel):
         for row in range(2, master_ws.max_row + 1)
     }
 
-    for row in range(2, source_ws.max_row + 1):
+    file_idx = source_headers["File Name"]
+    trans_idx = source_headers["Source Transcript"]
 
-        filename = source_ws.cell(row=row, column=source_headers["File Name"]).value
+    for row in source_ws.iter_rows(min_row=2, values_only=True):
 
-        transcript = source_ws.cell(
-            row=row, column=source_headers["Source Transcript"]
-        ).value
-
-        if filename in existing:
+        if not row:
             continue
 
-        master_ws.append([filename, transcript])
+        filename = row[file_idx - 1]
+        transcript = row[trans_idx - 1]
+
+        if filename and filename not in existing:
+            master_ws.append([filename, transcript])
+            existing.add(filename)
 
     master_wb.save(master_excel(project))
 
@@ -640,13 +739,8 @@ def split_into_chunks(text, max_chars=MAX_TRANSLATE_CHARS):
     """
     Splits text into chunks no longer than max_chars, breaking on
     sentence boundaries ('.', '!', '?') so no sentence gets cut in half.
-    If a single sentence is itself longer than max_chars (rare), it gets
-    split on spaces as a fallback so it still fits.
     """
-
-    import re
-
-    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
+    sentences = SENTENCE_SPLIT_REGEX.split(text.strip())
 
     chunks = []
     current = ""
@@ -699,10 +793,8 @@ def translate_text(client, text, job):
     """
     Translates text of any length by chunking it if needed (splitting on
     sentence boundaries), then stitching the translated pieces back into
-    one final string. Below the limit, behaves exactly as before (single
-    API call).
+    one final string.
     """
-
     if len(text) <= MAX_TRANSLATE_CHARS:
 
         response = client.text.translate(
@@ -733,18 +825,18 @@ def translate_text(client, text, job):
     return " ".join(translated_chunks)
 
 
-def translate_language(client, job):
+def translate_language(client, job, max_workers=6):
 
     if job["mode"] == "A":
         return
 
     wb = load_workbook(job["excel"])
-    ws = wb.active
+    ws = get_sheet(wb, job["excel"])
 
     headers = validate_file_name_header(ws)
 
     if job["text_column"] not in headers:
-
+        wb.close()
         raise Exception(f"Missing header : {job['text_column']}")
 
     file_col = headers["File Name"]
@@ -760,54 +852,68 @@ def translate_language(client, job):
 
     trans_col = headers[language]
 
-    total = ws.max_row - 1
+    tasks = []
     skipped = 0
-    completed = 0
 
     for row in range(2, ws.max_row + 1):
 
         filename = ws.cell(row=row, column=file_col).value
-
         source_text = ws.cell(row=row, column=text_col).value
-
         translated = ws.cell(row=row, column=trans_col).value
 
         if translated:
-
             skipped += 1
             continue
+
         if not source_text or not str(source_text).strip():
             skipped += 1
             continue
 
-        print(f"[{job['name']}] " f"{completed+1}/{total} : " f"{filename}")
+        tasks.append((row, filename, str(source_text).strip()))
 
+    total_tasks = len(tasks)
+
+    if total_tasks == 0:
+        wb.close()
+        print(f"[{job['name']}] All items already translated (Skipped: {skipped}).")
+        return
+
+    print(f"\n[{job['name']}] Translating {total_tasks} items concurrently ({max_workers} threads)...")
+
+    def _translate_worker(task):
+        row_idx, fname, text = task
+        if job["transcript_language"] == job["code"]:
+            return row_idx, fname, text, None
         try:
+            res = translate_text(client, text, job)
+            return row_idx, fname, res, None
+        except Exception as err:
+            return row_idx, fname, None, err
 
-            if job["transcript_language"] == job["code"]:
+    completed = 0
+    save_counter = 0
+    save_interval = 15
 
-                ws.cell(row=row, column=trans_col).value = source_text
-
-                wb.save(job["excel"])
-
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        future_map = {executor.submit(_translate_worker, t): t for t in tasks}
+        for future in as_completed(future_map):
+            row_idx, fname, trans_res, err = future.result()
+            if err:
+                print(f"[{job['name']}] Error on {fname}: {err}")
+            else:
+                ws.cell(row=row_idx, column=trans_col).value = trans_res
                 completed += 1
-                continue
+                save_counter += 1
+                print(f"[{job['name']}] [{completed}/{total_tasks}] : {fname}")
 
-            translated_text = translate_text(client, source_text, job)
+                if save_counter >= save_interval:
+                    wb.save(job["excel"])
+                    save_counter = 0
 
-            ws.cell(row=row, column=trans_col).value = translated_text
-
-            wb.save(job["excel"])
-
-            completed += 1
-
-        except Exception as e:
-
-            print(e)
-
+    wb.save(job["excel"])
     wb.close()
 
-    print(f"{job['name']} " f"Completed:{completed} " f"Skipped:{skipped}")
+    print(f"{job['name']} Finished. Completed: {completed}, Skipped: {skipped}")
 
 
 # ============================================================
@@ -864,46 +970,35 @@ def get_preview_files(job, audio_format):
     )
 
 
-def find_tts_text_for_preview(job, preview_name):
-
-    stem = os.path.splitext(preview_name)[0]
-    prefix = f"{job['prefix']}_"
-
-    if not stem.startswith(prefix):
-        return None, None
-
-    base = stem[len(prefix) :]
-
-    wb = load_workbook(job["excel"])
-    ws = wb.active
+def get_tts_text_map_for_preview(job):
+    """
+    Loads all TTS text from Excel once into memory for fast lookups.
+    """
+    wb = load_workbook(job["excel"], read_only=True)
+    ws = get_sheet(wb, job["excel"])
 
     headers = validate_file_name_header(ws)
-
     tts_column_name = get_tts_column_name(job)
 
     if tts_column_name not in headers:
-
+        wb.close()
         raise Exception(f"Missing header : {tts_column_name}")
 
     file_col = headers["File Name"]
     tts_col = headers[tts_column_name]
 
-    for row in range(2, ws.max_row + 1):
-
-        filename = ws.cell(row=row, column=file_col).value
-
-        if not filename:
+    text_map = {}
+    for row in ws.iter_rows(min_row=2, values_only=True):
+        if not row or len(row) < max(file_col, tts_col):
             continue
-
-        if os.path.splitext(str(filename))[0] == base:
-
-            tts_text = ws.cell(row=row, column=tts_col).value
-
-            wb.close()
-            return base, tts_text
+        filename = row[file_col - 1]
+        tts_text = row[tts_col - 1]
+        if filename:
+            base = os.path.splitext(str(filename))[0]
+            text_map[base] = tts_text
 
     wb.close()
-    return base, None
+    return text_map
 
 
 def synthesize_preview_audio(client, job, base, tts_text, audio_format):
@@ -997,14 +1092,20 @@ def review_generated_audio(client, job, audio_format):
             finalize_preview_file(job, name)
             print(f"Saved : {name}")
 
+        text_map = get_tts_text_map_for_preview(job)
+
         for name in sorted(regenerate_names):
 
-            base, tts_text = find_tts_text_for_preview(job, name)
+            stem = os.path.splitext(name)[0]
+            prefix = f"{job['prefix']}_"
+            base = stem[len(prefix):] if stem.startswith(prefix) else stem
 
             preview_path = os.path.join(job["preview_folder"], name)
 
             if os.path.exists(preview_path):
                 os.remove(preview_path)
+
+            tts_text = text_map.get(base)
 
             if not tts_text:
 
@@ -1026,44 +1127,40 @@ def review_generated_audio(client, job, audio_format):
 # ============================================================
 
 
-def generate_audio(client, job, audio_format):
+def generate_audio(client, job, audio_format, max_workers=4):
 
     if job["mode"] == "T":
         return
 
-    wb = load_workbook(job["excel"])
-    ws = wb.active
+    wb = load_workbook(job["excel"], read_only=True)
+    ws = get_sheet(wb, job["excel"])
 
     headers = validate_file_name_header(ws)
 
     tts_column_name = get_tts_column_name(job)
 
     if tts_column_name not in headers:
-
+        wb.close()
         raise Exception(f"Missing header : {tts_column_name}")
 
     file_col = headers["File Name"]
     tts_col = headers[tts_column_name]
 
-    total = ws.max_row - 1
+    items_to_generate = []
     skipped = 0
-    completed = 0
 
-    for row in range(2, ws.max_row + 1):
+    for row in ws.iter_rows(min_row=2, values_only=True):
 
-        filename = ws.cell(row=row, column=file_col).value
-
-        tts_text = ws.cell(row=row, column=tts_col).value
-
-        if not tts_text:
-
-            print(f"[{job['name']}] " f"Missing text : " f"{filename}")
-
+        if not row or len(row) < max(file_col, tts_col):
             continue
 
-        base = os.path.splitext(filename)[0]
+        filename = row[file_col - 1]
+        tts_text = row[tts_col - 1]
 
-        temp_output = os.path.join(job["preview_folder"], f"{job['prefix']}_{base}.wav")
+        if not filename or not tts_text:
+            continue
+
+        base = os.path.splitext(str(filename))[0]
 
         preview_output = os.path.join(
             job["preview_folder"], f"{job['prefix']}_{base}.{audio_format}"
@@ -1073,37 +1170,54 @@ def generate_audio(client, job, audio_format):
             job["audio_folder"], f"{job['prefix']}_{base}.{audio_format}"
         )
 
-        if os.path.exists(final_output):
+        if os.path.exists(final_output) or os.path.exists(preview_output):
             skipped += 1
             continue
 
-        if os.path.exists(preview_output):
-            skipped += 1
-            continue
+        items_to_generate.append((str(filename), base, str(tts_text)))
 
-        print(f"[{job['name']}] " f"{completed+1}/{total} : " f"{filename}")
+    wb.close()
 
-        try:
+    total = len(items_to_generate)
 
-            audio = client.text_to_speech.convert(
-                text=tts_text,
-                target_language_code=job["code"],
-                model="bulbul:v3",
-                speaker=job["speaker"],
-                pace=job["pace"],
-            )
+    if total == 0:
+        print(f"[{job['name']}] All audio already generated (Skipped: {skipped}).")
+        return
 
-            save(audio, temp_output)
+    print(f"\n[{job['name']}] Generating {total} audio files concurrently ({max_workers} threads)...")
 
-            convert_audio(temp_output, audio_format)
+    def _tts_worker(item):
+        fname, base, text = item
+        temp_output = os.path.join(
+            job["preview_folder"], f"{job['prefix']}_{base}.wav"
+        )
+        audio = client.text_to_speech.convert(
+            text=text,
+            target_language_code=job["code"],
+            model="bulbul:v3",
+            speaker=job["speaker"],
+            pace=job["pace"],
+        )
+        save(audio, temp_output)
+        convert_audio(temp_output, audio_format)
+        return fname
 
-            completed += 1
+    completed = 0
 
-        except Exception as e:
-            print(e)
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        future_map = {executor.submit(_tts_worker, item): item for item in items_to_generate}
+        for future in as_completed(future_map):
+            try:
+                fname = future.result()
+                completed += 1
+                print(f"[{job['name']}] TTS [{completed}/{total}] : {fname}")
+            except Exception as e:
+                print(f"[{job['name']}] Audio generation error: {e}")
+
+    print(f"[{job['name']}] Audio generation finished. Completed: {completed}, Skipped: {skipped}")
 
 
-def process_language(api_key, project, job, audio_format):
+def process_language(api_key, project, job, audio_format=None):
 
     try:
 
@@ -1111,9 +1225,10 @@ def process_language(api_key, project, job, audio_format):
 
         translate_language(client, job)
 
-        generate_audio(client, job, audio_format)
+        if job["mode"] in ("A", "TA"):
+            generate_audio(client, job, audio_format)
 
-        review_generated_audio(client, job, audio_format)
+            review_generated_audio(client, job, audio_format)
 
         print(f"{job['name']} Finished.")
 
@@ -1127,7 +1242,7 @@ def process_language(api_key, project, job, audio_format):
 # ============================================================
 
 
-def run_pipeline(api_key, project, jobs, audio_format):
+def run_pipeline(api_key, project, jobs, audio_format=None):
 
     for job in jobs:
 
@@ -1176,12 +1291,14 @@ def main():
 
         transcribe_audio(project, stt_engine, whisper, stt_client)
 
-    if input_type == "audio":
-        transcript_excel = master_excel(project)
-
     transcript_excel = get_working_excel(project, transcript_excel, input_type)
 
-    api_key = input("\nSarvam API Key (Press Enter to skip): ").strip()
+    api_key = os.environ.get("SARVAM_API_KEY") or load_env_value("SARVAM_API_KEY")
+
+    if api_key:
+        print("\nUsing Sarvam API key from .env.")
+    else:
+        api_key = input("\nSarvam API Key (Press Enter to skip): ").strip()
 
     if not api_key:
 
@@ -1207,7 +1324,9 @@ def main():
         job["translation_mode"] = translation_mode
         job["transcript_language"] = transcript_language
 
-    audio_format = get_audio_format()
+    needs_audio = any(job["mode"] in ("A", "TA") for job in jobs)
+
+    audio_format = get_audio_format() if needs_audio else None
 
     create_output_structure(project, jobs, transcript_excel)
 
